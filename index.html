@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DUYBUI PRO X</title>
+<style>
+body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont;
+    background:#0f172a;
+    color:white;
+}
+.header{
+    padding:15px;
+    text-align:center;
+    font-size:22px;
+    font-weight:bold;
+    background:linear-gradient(90deg,#6366f1,#06b6d4);
+}
+.container{
+    padding:15px;
+}
+.card{
+    background:#1e293b;
+    padding:15px;
+    border-radius:12px;
+    margin-bottom:15px;
+}
+input{
+    width:100%;
+    padding:10px;
+    margin-top:5px;
+    margin-bottom:10px;
+    border-radius:8px;
+    border:none;
+}
+button{
+    width:100%;
+    padding:12px;
+    border:none;
+    border-radius:10px;
+    font-weight:bold;
+    margin-top:5px;
+}
+.btn-green{background:#22c55e;color:black;}
+.btn-red{background:#ef4444;}
+.btn-blue{background:#3b82f6;}
+.stat{
+    display:flex;
+    justify-content:space-between;
+    margin-bottom:6px;
+}
+canvas{
+    width:100%;
+    height:200px;
+}
+</style>
+</head>
+<body>
+
+<div class="header">DUYBUI PRO X</div>
+
+<div class="container">
+
+<div class="card">
+<h3>Risk Setup</h3>
+<label>Starting Capital</label>
+<input type="number" id="capital" value="1000">
+<label>Risk % per Trade</label>
+<input type="number" id="risk" value="2">
+<label>Stop Loss % (Session)</label>
+<input type="number" id="stoploss" value="15">
+<label>Take Profit % (Session)</label>
+<input type="number" id="takeprofit" value="20">
+<button class="btn-blue" onclick="resetSession()">Start Session</button>
+</div>
+
+<div class="card">
+<h3>Trade Control</h3>
+<button class="btn-green" onclick="recordTrade(true)">Win</button>
+<button class="btn-red" onclick="recordTrade(false)">Loss</button>
+</div>
+
+<div class="card">
+<h3>Statistics</h3>
+<div class="stat"><span>Capital:</span><span id="currentCapital"></span></div>
+<div class="stat"><span>Winrate:</span><span id="winrate"></span></div>
+<div class="stat"><span>EV:</span><span id="ev"></span></div>
+<div class="stat"><span>Max Drawdown:</span><span id="dd"></span></div>
+<div class="stat"><span>Longest Loss Streak:</span><span id="lossStreak"></span></div>
+</div>
+
+<div class="card">
+<h3>Equity Curve</h3>
+<canvas id="chart"></canvas>
+</div>
+
+<div class="card">
+<h3>Monte Carlo Simulation</h3>
+<button class="btn-blue" onclick="runMonteCarlo()">Run 1000 Simulation</button>
+<div id="mcResult"></div>
+</div>
+
+</div>
+
+<script>
+let capital=1000;
+let currentCapital=1000;
+let peak=1000;
+let trades=[];
+let equity=[];
+let lossStreak=0;
+let maxLossStreak=0;
+
+function resetSession(){
+    capital=parseFloat(document.getElementById("capital").value);
+    currentCapital=capital;
+    peak=capital;
+    trades=[];
+    equity=[capital];
+    lossStreak=0;
+    maxLossStreak=0;
+    updateStats();
+    drawChart();
+}
+
+function recordTrade(win){
+    let riskPercent=parseFloat(document.getElementById("risk").value)/100;
+    let amount=currentCapital*riskPercent;
+
+    if(win){
+        currentCapital+=amount;
+        lossStreak=0;
+    }else{
+        currentCapital-=amount;
+        lossStreak++;
+        if(lossStreak>maxLossStreak) maxLossStreak=lossStreak;
+    }
+
+    if(currentCapital>peak) peak=currentCapital;
+
+    trades.push(win);
+    equity.push(currentCapital);
+
+    checkSession();
+    updateStats();
+    drawChart();
+}
+
+function checkSession(){
+    let stop=parseFloat(document.getElementById("stoploss").value)/100;
+    let tp=parseFloat(document.getElementById("takeprofit").value)/100;
+
+    if(currentCapital<=capital*(1-stop)){
+        alert("Stop Loss Hit");
+    }
+    if(currentCapital>=capital*(1+tp)){
+        alert("Take Profit Hit");
+    }
+}
+
+function updateStats(){
+    document.getElementById("currentCapital").innerText=currentCapital.toFixed(2);
+    let wins=trades.filter(t=>t).length;
+    let total=trades.length;
+    let winrate= total? (wins/total*100).toFixed(2):0;
+    document.getElementById("winrate").innerText=winrate+"%";
+
+    let ev= total? ((wins/total)-(1-wins/total)).toFixed(2):0;
+    document.getElementById("ev").innerText=ev;
+
+    let dd=((peak-currentCapital)/peak*100).toFixed(2);
+    document.getElementById("dd").innerText=dd+"%";
+    document.getElementById("lossStreak").innerText=maxLossStreak;
+}
+
+function drawChart(){
+    let canvas=document.getElementById("chart");
+    let ctx=canvas.getContext("2d");
+    canvas.width=canvas.offsetWidth;
+    canvas.height=200;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    let max=Math.max(...equity);
+    let min=Math.min(...equity);
+
+    ctx.beginPath();
+    equity.forEach((val,i)=>{
+        let x=i*(canvas.width/(equity.length-1));
+        let y=canvas.height-(val-min)/(max-min||1)*canvas.height;
+        if(i==0) ctx.moveTo(x,y);
+        else ctx.lineTo(x,y);
+    });
+    ctx.strokeStyle="#22c55e";
+    ctx.stroke();
+}
+
+function runMonteCarlo(){
+    let simulations=1000;
+    let endResults=[];
+    for(let i=0;i<simulations;i++){
+        let simCapital=capital;
+        for(let t=0;t<50;t++){
+            if(Math.random()>0.5) simCapital*=1.02;
+            else simCapital*=0.98;
+        }
+        endResults.push(simCapital);
+    }
+    let avg=endResults.reduce((a,b)=>a+b)/simulations;
+    document.getElementById("mcResult").innerText="Average Final Capital: "+avg.toFixed(2);
+}
+
+resetSession();
+</script>
+
+</body>
+</html>
